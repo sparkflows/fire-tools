@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sparkflows.fullname" . }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  labels:
+    {{- include "sparkflows.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - port: {{ .Values.service.port }}
+      targetPort: {{ .Values.service.internalPort }}
+      protocol: TCP
+      name: http
+    {{- if .Values.ingress.tls.enabled }}
+    - port: {{ .Values.service.httpsPort | default 443 }}
+      targetPort: {{ .Values.service.internalPort }}
+      protocol: TCP
+      name: https
+    {{- end }}
+  selector:
+    {{- include "sparkflows.selectorLabels" . | nindent 4 }}

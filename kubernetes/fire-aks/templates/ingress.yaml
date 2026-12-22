@@ -1,0 +1,70 @@
+{{- if .Values.ingress.enabled }}
+{{- $fullName := include "sparkflows.fullname" . }}
+{{- $svcPort := .Values.service.port }}
+{{- $tlsEnabled := and .Values.ingress.tls.enabled .Values.ingress.tls.hosts }}
+{{- $certManagerEnabled := and .Values.ingress.tls.certManager .Values.ingress.tls.certManager.enabled }}
+{{- $renderTLS := or $tlsEnabled $certManagerEnabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullName | quote }}
+  labels:
+    {{- include "sparkflows.labels" . | nindent 4 }}
+  annotations:
+    kubernetes.io/ingress.class: {{ .Values.ingress.className | quote }}
+    nginx.ingress.kubernetes.io/proxy-body-size: {{ .Values.ingress.annotations.proxyBodySize | default "100m" | quote }}
+    {{- if $tlsEnabled }}
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    {{- else }}
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    {{- end }}
+    {{- if $certManagerEnabled }}
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.tls.certManager.clusterIssuer | quote }}
+    {{- end }}
+    {{- with .Values.ingress.annotations.extra }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- end }}
+  {{- if $renderTLS }}
+  tls:
+    - hosts:
+        {{- range .Values.ingress.tls.hosts }}
+        - {{ . | quote }}
+        {{- end }}
+      secretName: {{ .Values.ingress.tls.secretName | quote }}
+  {{- end }}
+  rules:
+  {{- range .Values.ingress.hosts }}
+    - {{- if .host }}
+      host: {{ .host | quote }}
+      {{- end }}
+      http:
+        paths:
+          {{- $paths := .paths }}
+          {{- if kindIs "string" $paths }}
+          {{- $paths = (list (dict "path" $paths "pathType" "Prefix")) }}
+          {{- end }}
+          {{- range $paths }}
+          - path: {{ .path | quote }}
+            pathType: {{ .pathType | default "Prefix" | quote }}
+            backend:
+              service:
+                name: {{ $fullName | quote }}
+                port:
+                  number: {{ $svcPort }}
+          {{- if $.Values.livy.enabled }}
+          - path: "/livy"
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "livy.fullname" $ }}
+                port:
+                  number: {{ $.Values.livy.service.port }}
+          {{- end }}
+          {{- end }}
+  {{- end }}
+{{- end }}

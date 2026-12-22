@@ -1,0 +1,128 @@
+# Default values for anwil.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+replicaCount: 2
+
+image:
+  repository: sparkflows/development
+  pullPolicy: IfNotPresent
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: "py_3.5.2_3.3.22-rc28"
+
+imagePullSecrets: []
+nameOverride: ""
+
+serviceAccount:
+  # Specifies whether a service account should be created
+  create: false
+  # Annotations to add to the service account
+  annotations: {}
+  # The name of the service account to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: "default"
+
+podAnnotations:
+  sidecar.istio.io/inject: "false"
+
+# values.yaml
+
+podSecurityContext: {}
+# fsGroup: 2000
+
+securityContext: {}
+  # capabilities:
+  #   drop:
+  #   - ALL
+  # readOnlyRootFilesystem: true
+  # runAsNonRoot: true
+# runAsUser: 1000
+
+service:
+  # ClusterIP is correct when using Nginx Ingress for TLS termination.
+  # LoadBalancer exposed Sparkflows directly (bypassing Nginx), making TLS impossible.
+  # All external traffic should enter via the Nginx Ingress Controller's external IP.
+  type: ClusterIP
+  internalPort: 8080
+  port: 80
+  httpsPort: 443
+  annotations: {}
+
+ingress:
+  enabled: true
+  className: "nginx"
+
+  # --- Annotations ---
+  # proxyBodySize: increase if users upload large files/jars
+  annotations:
+    proxyBodySize: "100m"
+    # extra: add any additional custom nginx annotations here
+    extra:
+      nginx.ingress.kubernetes.io/affinity: "cookie"
+      nginx.ingress.kubernetes.io/session-cookie-name: "route"
+      nginx.ingress.kubernetes.io/session-cookie-expires: "172800"
+      nginx.ingress.kubernetes.io/session-cookie-max-age: "172800"
+
+  # --- Routing rules ---
+  hosts:
+    - host: "cloud.acme.ai" # Must be specific domain — empty "" causes LB health probe to hit Sparkflows (302 → probe fail)
+      paths:
+        - path: /
+          pathType: Prefix
+
+  # --- TLS / SSL Configuration ---
+  # OPTION 1: cert-manager (Let's Encrypt) — fully automatic, requires cert-manager installed on the cluster.
+  #   Install cert-manager:  helm repo add jetstack https://charts.jetstack.io
+  #                          helm install cert-manager jetstack/cert-manager --namespace cert-manager --create-namespace --set installCRDs=true
+  # OPTION 2: Manual secret — create the secret yourself from a PEM certificate:
+  #   kubectl create secret tls sparkflows-tls-secret \
+  #     --cert=path/to/tls.crt \
+  #     --key=path/to/tls.key \
+  #     -n sparkflows
+  tls:
+    # STEP 1: Keep enabled=false until cert is issued (avoids ssl-redirect blocking the ACME challenge)
+    # STEP 2: Once 'kubectl get certificate -n sparkflows' shows READY=True, set enabled=true and redeploy
+    enabled: true
+    # List of hostnames covered by the certificate (must match ingress.hosts[].host)
+    hosts:
+      - cloud.acme.ai
+    # Name of the Kubernetes TLS secret to mount
+    secretName: "sparkflows-tls-secret"
+    certManager:
+      # cert-manager will still create the Certificate resource via the annotation below
+      enabled: false
+      # Choose 'letsencrypt-prod' for production, 'letsencrypt-staging' for testing
+      clusterIssuer: "letsencrypt-prod"
+
+resources:
+  limits:
+    cpu: 6000m
+    memory: 16Gi
+  requests:
+    cpu: 2000m
+    memory: 2Gi
+
+dindResources:
+  limits:
+    cpu: 1000m
+    memory: 2Gi
+  requests:
+    cpu: 1000m
+    memory: 2Gi
+  # We usually recommend not to specify default resources and to leave this as a conscious
+  # choice for the user. This also increases chances charts run on environments with little
+  # resources, such as Minikube. If you do want to specify resources, uncomment the following
+  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 100
+  targetCPUUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
