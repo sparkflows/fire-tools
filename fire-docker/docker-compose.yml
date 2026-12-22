@@ -1,0 +1,49 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: sparkflows-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: ${DB_NAME:-firedb}
+      MYSQL_USER: ${DB_USER:-fire}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-fire}
+      MYSQL_EXTRA_DATABASES: ${MYSQL_EXTRA_DATABASES:-firedb2 firedb3}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "root",
+          "-p${MYSQL_ROOT_PASSWORD:-rootpass}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  sparkflows:
+    image: sparkflows/agents:3.5.2_3.3.56
+    container_name: sparkflows-agents
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    env_file:
+      - .env
+    ports:
+      - "${FIRE_HTTP_PORT:-8080}:${FIRE_HTTP_PORT:-8080}"
+      - "${FIRE_HTTPS_PORT:-8443}:${FIRE_HTTPS_PORT:-8443}"
+    volumes:
+      - sparkflows-home:/home/sparkflows
+
+volumes:
+  mysql-data:
+  sparkflows-home:
